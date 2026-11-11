@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+# generated private dependencies
+_vendor/
+# never commit weights, outputs or example media
+*.ckpt
+*.pth
+*.safetensors
+*.mp4
+!/assets/flowhmr.mp4
+*.glb
+/models/
+/output/
+.DS_Store
+Thumbs.db
+
+*.pt
+*.npz
+*.pkl
+*.onnx
+*.zip
+.env
+.env.*
+.venv/
+.pytest_cache/
+/temp/
+

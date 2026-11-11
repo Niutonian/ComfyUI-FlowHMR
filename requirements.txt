@@ -1,0 +1,29 @@
+# Installed into ComfyUI's Python. Do not let these change torch / numpy (see README, Install).
+# install.py installs supervision separately into _vendor/.
+torchdiffeq
+transforms3d
+tabulate
+thop
+roma
+braceexpand
+pytorch-lightning
+opencv-python
+scipy
+einops
+omegaconf
+PyYAML
+yacs
+timm
+loguru
+pycocotools
+psutil
+termcolor
+imageio-ffmpeg
+huggingface_hub
+accelerate
+# Shared dependencies of the private supervision install (--no-deps).
+av>=14.2
+matplotlib>=3.6
+pillow>=9.4
+requests>=2.26
+tqdm>=4.62.3

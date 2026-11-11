@@ -1,0 +1,24 @@
+ComfyUI-FlowHMR node code (the files in this folder outside flowhmr_repo/ and _vendor/)
+Copyright (c) 2026 Orendt Studios
+
+Licensed under either of
+
+  * Apache License, Version 2.0 (LICENSE-APACHE or http://www.apache.org/licenses/LICENSE-2.0)
+  * MIT License (LICENSE-MIT or http://opensource.org/licenses/MIT)
+
+at your option.
+
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Bundled third-party code keeps its own license:
+
+  flowhmr_repo/                                  Apache-2.0 (flowhmr_repo/LICENSE)
+  flowhmr_repo/third_party/YOLOX                 Apache-2.0
+  flowhmr_repo/third_party/KimodoMotionCorrection Apache-2.0
+  flowhmr_repo/third_party/RGBMocapCorrection    MIT
+  flowhmr_repo/third_party/sam-3d-body           Meta SAM License
+  flowhmr_repo/third_party/vggt-omega            FAIR Noncommercial Research License
+  _vendor/ (supervision, defusedxml, pydeprecate) see each *.dist-info/ folder
+
+Model weights are not part of this repository and are covered by their own licenses
+(see "Licenses" in README.md). In particular SMPL-H and VGGT-Omega are non-commercial.

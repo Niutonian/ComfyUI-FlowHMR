@@ -1,0 +1,20 @@
+[project]
+name = "comfyui-flowhmr"
+description = "FlowHMR for ComfyUI: 3D SMPL-H body motion from an image or video, aligned to the input camera, exported as an animated rigged GLB."
+version = "1.0.0"
+license = { text = "MIT OR Apache-2.0" }
+dependencies = [
+    "torchdiffeq", "transforms3d", "tabulate", "thop", "roma", "braceexpand", "pytorch-lightning",
+    "opencv-python", "scipy", "einops", "omegaconf", "PyYAML", "yacs", "timm", "loguru", "pycocotools",
+    "psutil", "termcolor", "imageio-ffmpeg", "huggingface_hub", "accelerate",
+    "av>=14.2", "matplotlib>=3.6", "pillow>=9.4", "requests>=2.26", "tqdm>=4.62.3",
+]
+
+[project.urls]
+# Repository = "https://github.com/<owner>/ComfyUI-FlowHMR"   # required by the Comfy Registry
+
+# Used by the Comfy Registry https://registry.comfy.org
+[tool.comfy]
+PublisherId = ""   # your Comfy Registry publisher id
+DisplayName = "ComfyUI-FlowHMR"
+Icon = ""

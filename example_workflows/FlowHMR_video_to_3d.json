@@ -1,0 +1,395 @@
+{
+  "id": "011469c6-e4b5-431a-84c7-da586dfa1235",
+  "revision": 0,
+  "last_node_id": 8,
+  "last_link_id": 6,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MarkdownNote",
+      "pos": [
+        20,
+        -250
+      ],
+      "size": [
+        1500,
+        220
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Read me",
+      "properties": {},
+      "widgets_values": [
+        "## FlowHMR: video \u2192 3D files with ComfyUI's core 3D nodes\n- **Motion to 3D (animated GLB)** \u2192 **Save GLB**: rigged SMPL-H body (52-joint skeleton) with the motion as an animation, saved to `output/flowhmr/motion_3d_XXXXX_.glb`. Press play in the 3D viewer; import into Blender (File \u2192 Import \u2192 glTF), Unreal, Unity, ...\n- **Motion to Mesh (frames)** \u2192 **Save GLB**: the posed body of one frame as a static mesh (`frame_count` > 1 saves one .glb per frame). MESH also works with Render Mesh, Decimate, Mesh to File 3D, ...\n\n`root_motion` in place removes the travelled path; `place_on_floor` puts the feet on y = 0. The FILE_3D output also connects to Preview 3D / Save 3D."
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "LoadVideo",
+      "pos": [
+        20,
+        20
+      ],
+      "size": [
+        300,
+        330
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadVideo",
+        "cnr_id": "comfy-core",
+        "ver": "0.44.0"
+      },
+      "widgets_values": [
+        "flowhmr_example.mp4",
+        "image"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "FlowHMRLoadModel",
+      "pos": [
+        20,
+        400
+      ],
+      "size": [
+        300,
+        110
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "flowhmr_model",
+          "type": "FLOWHMR_MODEL",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FlowHMRLoadModel"
+      },
+      "widgets_values": [
+        "flowhmr_latest/flowhmr_latest.ckpt",
+        "cuda",
+        true
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 4,
+      "type": "FlowHMRReconstruct",
+      "pos": [
+        360,
+        20
+      ],
+      "size": [
+        340,
+        400
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "flowhmr_model",
+          "type": "FLOWHMR_MODEL",
+          "link": 2
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "shape": 7,
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "motion",
+          "type": "FLOWHMR_MOTION",
+          "links": [
+            3,
+            4
+          ]
+        },
+        {
+          "name": "npz_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "fbx_path",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FlowHMRReconstruct"
+      },
+      "widgets_values": [
+        0,
+        "fixed",
+        20,
+        1.0,
+        true,
+        1,
+        0,
+        -1,
+        4,
+        false,
+        30,
+        30.0,
+        true,
+        "flowhmr/video_motion"
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 5,
+      "type": "FlowHMRMotionTo3D",
+      "pos": [
+        740,
+        20
+      ],
+      "size": [
+        300,
+        160
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "motion",
+          "type": "FLOWHMR_MOTION",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_GLB",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FlowHMRMotionTo3D"
+      },
+      "widgets_values": [
+        "world",
+        true,
+        true,
+        0
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 6,
+      "type": "FlowHMRMotionToMesh",
+      "pos": [
+        740,
+        560
+      ],
+      "size": [
+        300,
+        200
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "motion",
+          "type": "FLOWHMR_MOTION",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FlowHMRMotionToMesh"
+      },
+      "widgets_values": [
+        45,
+        1,
+        1,
+        "world",
+        true,
+        true
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 7,
+      "type": "SaveGLB",
+      "pos": [
+        1080,
+        20
+      ],
+      "size": [
+        600,
+        520
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH,FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_OBJ,FILE_3D_FBX,FILE_3D_STL,FILE_3D_USDZ,FILE_3D_PLY,FILE_3D_SPLAT,FILE_3D_SPZ,FILE_3D_KSPLAT,FILE_3D_SPLAT_ANY,FILE_3D_POINT_CLOUD_ANY,FILE_3D",
+          "link": 5
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB",
+        "cnr_id": "comfy-core",
+        "ver": "0.44.0"
+      },
+      "widgets_values": [
+        "flowhmr/motion_3d",
+        ""
+      ],
+      "title": "Save GLB (animated)"
+    },
+    {
+      "id": 8,
+      "type": "SaveGLB",
+      "pos": [
+        1080,
+        560
+      ],
+      "size": [
+        600,
+        520
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH,FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_OBJ,FILE_3D_FBX,FILE_3D_STL,FILE_3D_USDZ,FILE_3D_PLY,FILE_3D_SPLAT,FILE_3D_SPZ,FILE_3D_KSPLAT,FILE_3D_SPLAT_ANY,FILE_3D_POINT_CLOUD_ANY,FILE_3D",
+          "link": 6
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB",
+        "cnr_id": "comfy-core",
+        "ver": "0.44.0"
+      },
+      "widgets_values": [
+        "flowhmr/pose_frame",
+        ""
+      ],
+      "title": "Save GLB (frame 45)"
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      4,
+      2,
+      "VIDEO"
+    ],
+    [
+      2,
+      3,
+      0,
+      4,
+      0,
+      "FLOWHMR_MODEL"
+    ],
+    [
+      3,
+      4,
+      0,
+      5,
+      0,
+      "FLOWHMR_MOTION"
+    ],
+    [
+      4,
+      4,
+      0,
+      6,
+      0,
+      "FLOWHMR_MOTION"
+    ],
+    [
+      5,
+      5,
+      0,
+      7,
+      0,
+      "FILE_3D_GLB"
+    ],
+    [
+      6,
+      6,
+      0,
+      8,
+      0,
+      "MESH"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.8,
+      "offset": [
+        40,
+        60
+      ]
+    }
+  },
+  "version": 0.4
+}
