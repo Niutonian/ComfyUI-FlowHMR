@@ -978,6 +978,7 @@ class V2MInferenceEngine:
             bbox_npz_path, max_frames,
             dependent_paths=tuple(os.path.join(sub_dir, f"{video_name}_{suffix}") for suffix in (
                 "vggt_camera.npz", "static_camera.npz", "sam3d_feat.pt", "sam3d_feat_static.pt",
+                "sam_keypoints.npz", "sam_keypoints_static.npz",
             )),
         )
 

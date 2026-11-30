@@ -31,11 +31,22 @@ the mesh as an image sequence.
 
 ## Nodes
 
+### Interactive camera framing
+
+Connect `FLOWHMR_MOTION` to **FlowHMR Interactive Camera** (or **FlowHMR Interactive Pose & Camera**), then connect its outputs where needed. With `pause_for_camera` enabled, execution waits at the viewer until you click **Apply camera & continue**. Later queue items wait behind the current execution.
+
+Drag to orbit, Shift/right-drag to pan, scroll to zoom anchored to cursor, and double-click to center on any point. Quick framing buttons (`Full Body`, `Upper Body`, `Portrait`, `Reset`) instantly focus the camera at standard framing heights. Scrub or play the preview to pick the ideal frame or check motion framing. Apply saves the camera values in the node.
+
+**FlowHMR Interactive Pose & Camera** outputs the posed `FLOWHMR_MOTION` (single frame or full motion) carrying the interactive framing metadata (`zoom`, `pan_x`, `pan_y`, `elevation`), designed specifically to plug directly into **FlowHMR Render Character Sheet (4 Cameras)** for custom poses, bust shots, headshots, or full-body turnarounds.
+
 | Node | Inputs → Outputs |
 |---|---|
 | **FlowHMR Load Model** | checkpoint, device → `FLOWHMR_MODEL` |
 | **FlowHMR Reconstruct (Image / Video)** | model + `image` *or* `video` → `FLOWHMR_MOTION`, `npz_path`, `fbx_path` |
+| **FlowHMR Interactive Camera** | motion → `images`, `fps` (interactive browser framing & preview) |
+| **FlowHMR Interactive Pose & Camera** | motion → `motion`, `images`, `fps`, `selected_frame` (interactive custom pose & framing output) |
 | **FlowHMR Render Motion** | motion → `IMAGE` batch, `fps` (feed into Create Video / Video Combine / Preview Image) |
+| **FlowHMR Render Character Sheet (4 Cameras)** | motion → `sheet`, `front`, `right`, `back`, `left`, `fps` (turnaround sheets in 1x4 horizontal, 2x2 grid, 4x1, or batch) |
 | **FlowHMR Load Motion (.npz)** | path to a saved `.npz` → motion (re-render without re-running) |
 | **FlowHMR Motion to 3D (animated GLB)** | motion → `FILE_3D_GLB`: rigged, animated body for the core **Save GLB / Preview 3D / Save 3D** nodes |
 | **FlowHMR Motion to Mesh (frames)** | motion + frame range → core `MESH` batch (posed body, static) |
@@ -77,6 +88,22 @@ Limits:
 - Motions reconstructed before this version have no keypoints. Run **Reconstruct** again; SAM reruns once for
   cached clips.
 
+### Character turnaround sheets (4 Cameras)
+
+**FlowHMR Render Character Sheet (4 Cameras)** renders four viewpoints (Front, Right, Back, Left by default) simultaneously with matched framing, scale, and floor level:
+
+- `frame_index`: select a specific frame (default: `0` for an instant turnaround of a single pose, or `-1` to render all frames as an animated turnaround sheet across the motion).
+- `layout`:
+  - `1x4 horizontal`: 4 views side-by-side in a wide strip (ideal for character turnaround sheets and direct preview).
+  - `2x2 grid`: 4 views in a balanced 2x2 grid (Top: Front, Right; Bottom: Back, Left).
+  - `4x1 vertical`: 4 views stacked vertically.
+  - `batch (separate frames)`: 4 views output as separate frames in an image batch.
+- `azimuth_front`, `azimuth_right`, `azimuth_back`, `azimuth_left`: customize angles (e.g. 0, 45, 180, 225 for 3/4 views).
+- `elevation`: camera tilt angle (default: 0° eye level).
+- `draw_labels`: overlays clean badges (`FRONT`, `RIGHT`, `BACK`, `LEFT`).
+- `view_reference`: `auto`, `person front`, or `source camera` (when aligned with Align Camera).
+- Outputs: `sheet` (composite image for Preview Image / Save Image), plus individual camera outputs `front`, `right`, `back`, `left` for multi-view generation pipelines (e.g. ControlNet, IP-Adapter).
+
 ### 3D export (core ComfyUI 3D nodes)
 
 **Motion to 3D** writes a standard glTF binary (`.glb`) with no FBX SDK required. It contains:
@@ -101,7 +128,7 @@ Both nodes have placement options:
 
 ### Inputs to *Reconstruct*
 
-- `video` (core `VIDEO`, e.g. from **Load Video**): used as-is. Takes precedence over `image`.
+- `video` (core `VIDEO`, e.g. from **Load Video**): used as-is. Takes precedence over `image`. Trimming (via ComfyUI's core **Trim Video** / `VideoSlice` or `VideoTrim`) and cropping are fully supported: Reconstruct detects the active trim/crop window and processes only the trimmed clip.
 - `image` (`IMAGE`):
   - **1 image** → held for `single_image_frames` frames to form a short static clip, static camera
     forced. The result is a (near-constant) pose sequence of that length.

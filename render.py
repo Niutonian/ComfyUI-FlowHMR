@@ -132,7 +132,8 @@ def render_with_camera(vertices, faces, R, t, K, image_size_hw, *, out_width, ba
 
 
 def render_sequence(vertices, faces, root_rotvec, *, width=512, height=512, azimuth=0.0,
-                    elevation=10.0, fov=35.0, follow=True, floor=True, progress=None, front_dir=None):
+                    elevation=10.0, fov=35.0, follow=True, floor=True, progress=None, front_dir=None,
+                    zoom=1.0, pan_x=0.0, pan_y=0.0):
     """Render (T, V, 3) y-up vertices to a (T, H, W, 3) uint8 RGB array.
 
     The camera faces the person's initial facing direction (from the first root rotation),
@@ -164,17 +165,20 @@ def render_sequence(vertices, faces, root_rotvec, *, width=512, height=512, azim
         extent = max(float(np.linalg.norm(vmax - vmin)), 1.0)
 
     half_fov = math.radians(fov) / 2
-    dist = (extent / 2) / math.tan(half_fov) * 1.1
+    dist = (extent / 2) / math.tan(half_fov) * 1.1 / zoom
     focal = 0.5 * min(width, height) / math.tan(half_fov)
     cx, cy = width / 2.0, height / 2.0
     light = view_dir + np.array([0.0, 0.6, 0.0])
     light /= np.linalg.norm(light)
 
+    orientation = _look_at(view_dir, np.zeros(3))
+    pan = extent * (pan_x * orientation[0] - pan_y * orientation[1])
     frames = np.empty((T, height, width, 3), dtype=np.uint8)
     s = float(1 << SHIFT)
     for t in range(T):
         target = per_frame_center[t].copy() if follow else center.copy()
         target[1] = center[1]
+        target += pan
         eye = target + dist * view_dir
         R = _look_at(eye, target)
 
@@ -209,3 +213,79 @@ def render_sequence(vertices, faces, root_rotvec, *, width=512, height=512, azim
         if progress is not None:
             progress(t + 1, T)
     return frames
+
+
+def draw_sheet_label(img, text):
+    """Draw a semi-transparent badge with clean text in the top-left corner."""
+    H, W = img.shape[:2]
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = max(0.4, min(W, H) / 900.0)
+    thickness = max(1, int(round(scale * 2.2)))
+    (tw, th), baseline = cv2.getTextSize(text, font, scale, thickness)
+    pad = int(10 * scale)
+    x = pad + 4
+    y = pad + th + 4
+    bx1, by1 = x - 4, y - th - 4
+    bx2, by2 = x + tw + 6, y + baseline + 2
+    # Semi-transparent dark pill background
+    bx1 = max(0, bx1)
+    by1 = max(0, by1)
+    bx2 = min(W, bx2)
+    by2 = min(H, by2)
+    badge = img[by1:by2, bx1:bx2]
+    if badge.size > 0:
+        dark = np.full_like(badge, (20, 20, 20), dtype=np.uint8)
+        img[by1:by2, bx1:bx2] = cv2.addWeighted(badge, 0.35, dark, 0.65, 0)
+    cv2.putText(img, text, (x, y), font, scale, (255, 255, 255), thickness, cv2.LINE_AA)
+
+
+def render_character_sheet(vertices, faces, root_rotvec, *, width=512, height=512,
+                           azimuths=(0.0, 90.0, 180.0, -90.0), elevation=0.0, fov=35.0,
+                           follow=True, floor=True, front_dir=None, zoom=1.0, pan_x=0.0, pan_y=0.0,
+                           labels=("FRONT", "RIGHT", "BACK", "LEFT"), draw_labels=False,
+                           layout="1x4 horizontal", progress=None):
+    """Render 4 camera views around the subject with identical framing and scale.
+
+    Returns:
+        sheet: (T, out_H, out_W, 3) uint8 composite image
+        views: list of 4 (T, H, W, 3) uint8 arrays for the individual cameras
+    """
+    vertices = np.asarray(vertices, dtype=np.float64)
+    T = vertices.shape[0]
+    total_frames = len(azimuths) * T
+    completed = [0]
+    views = []
+
+    for i, az in enumerate(azimuths):
+        def _prog(f, _n):
+            completed[0] += 1
+            if progress is not None:
+                progress(completed[0], total_frames)
+
+        v = render_sequence(
+            vertices, faces, root_rotvec, width=width, height=height, azimuth=float(az),
+            elevation=elevation, fov=fov, follow=follow, floor=floor, front_dir=front_dir,
+            zoom=zoom, pan_x=pan_x, pan_y=pan_y, progress=_prog,
+        )
+        if draw_labels and labels and i < len(labels):
+            lbl = str(labels[i])
+            for fr in v:
+                draw_sheet_label(fr, lbl)
+        views.append(v)
+
+    v1, v2, v3, v4 = views[0], views[1], views[2], views[3]
+    if layout == "1x4 horizontal":
+        sheet = np.concatenate([v1, v2, v3, v4], axis=2)
+    elif layout == "2x2 grid":
+        row1 = np.concatenate([v1, v2], axis=2)
+        row2 = np.concatenate([v3, v4], axis=2)
+        sheet = np.concatenate([row1, row2], axis=1)
+    elif layout == "4x1 vertical":
+        sheet = np.concatenate([v1, v2, v3, v4], axis=1)
+    elif layout == "batch (separate frames)":
+        sheet = np.concatenate([v1, v2, v3, v4], axis=0)
+    else:
+        sheet = np.concatenate([v1, v2, v3, v4], axis=2)
+
+    return sheet, views
+

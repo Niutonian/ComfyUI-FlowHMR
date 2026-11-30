@@ -197,16 +197,55 @@ def _video_from_frames(frames, fps):
 
 
 def _video_from_comfy_video(video):
-    """ComfyUI VIDEO input: use its source file directly when there is one, else decode frames."""
+    """ComfyUI VIDEO input: use its source file directly when untrimmed, else save/encode trimmed clip."""
     source = None
     try:
         source = video.get_stream_source()
     except Exception:
         pass
-    if isinstance(source, str) and os.path.isfile(source):
+
+    start_time, duration = 0.0, 0.0
+    try:
+        start_time, duration = video.get_active_trim_window()
+    except Exception:
+        pass
+
+    crop = getattr(video, "_VideoFromFile__crop", None)
+    is_trimmed_or_cropped = (start_time > 0.0 or duration > 0.0 or crop is not None)
+
+    if isinstance(source, str) and os.path.isfile(source) and not is_trimmed_or_cropped:
         st = os.stat(source)
         key = hashlib.sha1(f"{os.path.abspath(source)}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:16]
         return source, key
+
+    in_dir = os.path.join(work_root(), "inputs")
+    os.makedirs(in_dir, exist_ok=True)
+
+    if hasattr(video, "save_to"):
+        try:
+            if isinstance(source, str) and os.path.isfile(source):
+                st = os.stat(source)
+                key_src = f"{os.path.abspath(source)}|{st.st_size}|{st.st_mtime_ns}|{start_time:.6f}|{duration:.6f}|{crop}"
+            else:
+                key_src = f"{type(video).__name__}|{start_time:.6f}|{duration:.6f}|{crop}"
+                try:
+                    key_src += f"|{video.get_duration()}|{video.get_frame_count()}"
+                except Exception:
+                    pass
+            key = hashlib.sha1(key_src.encode()).hexdigest()[:16]
+            path = os.path.join(in_dir, f"{key}.mp4")
+            if not os.path.isfile(path) or os.path.getsize(path) == 0:
+                tmp = path + ".part.mp4"
+                if os.path.isfile(tmp):
+                    os.remove(tmp)
+                video.save_to(tmp)
+                if os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+                    os.replace(tmp, path)
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                return path, key
+        except Exception as e:
+            print(f"[FlowHMR] video.save_to failed ({e}), falling back to decoding frames")
+
     comps = video.get_components()
     fps = float(comps.frame_rate) if comps.frame_rate else 30.0
     return _video_from_frames(_frames_to_uint8(comps.images), fps)
@@ -442,8 +481,8 @@ class FlowHMRReconstruct:
         if not static_camera:  # fetch VGGT-Omega up front so a missing/gated model fails before detection
             model_paths.ensure("vggt", repo_root(), auto_download)
 
-        # Detection/camera caches depend on the chosen person and VGGT interval, so key the run dir on them.
-        run_dir = os.path.join(work_root(), "runs", f"{key}_p{person_index}_v{vggt_interval}")
+        # Detection/camera caches depend on the chosen person, VGGT interval, and frame limit.
+        run_dir = os.path.join(work_root(), "runs", f"{key}_p{person_index}_v{vggt_interval}_m{max_frames}")
         stem = os.path.splitext(os.path.basename(video_path))[0]
 
         pbar = comfy.utils.ProgressBar(100)
@@ -595,6 +634,118 @@ class FlowHMRRenderMotion:
             progress=lambda i, n: (mm.throw_exception_if_processing_interrupted(), pbar.update_absolute(i, n)),
         )
         return (torch.from_numpy(frames).float() / 255.0, float(motion.get("fps", 30.0)))
+
+
+class FlowHMRRenderCharacterSheet:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "motion": (MOTION_TYPE,),
+                "width": ("INT", {"default": 512, "min": 64, "max": 4096, "step": 8, "tooltip": "Width per camera view."}),
+                "height": ("INT", {"default": 512, "min": 64, "max": 4096, "step": 8, "tooltip": "Height per camera view."}),
+                "frame_index": ("INT", {"default": 0, "min": -1, "max": 100000,
+                                        "tooltip": "Frame to render (-1 = all frames as animated sheet, >= 0 = specific single frame). "
+                                                   "Character turnaround sheets are typically a single frame."}),
+                "layout": (["1x4 horizontal", "2x2 grid", "4x1 vertical", "batch (separate frames)"],
+                           {"default": "1x4 horizontal", "tooltip": "How the 4 camera views are assembled into the composite sheet."}),
+                "azimuth_front": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 5.0,
+                                            "tooltip": "Front camera azimuth in degrees (0 = facing person/camera)."}),
+                "azimuth_right": ("FLOAT", {"default": 90.0, "min": -180.0, "max": 180.0, "step": 5.0,
+                                            "tooltip": "Right side camera azimuth in degrees (90 = 90 deg clockwise)."}),
+                "azimuth_back": ("FLOAT", {"default": 180.0, "min": -180.0, "max": 180.0, "step": 5.0,
+                                           "tooltip": "Back camera azimuth in degrees (180 = looking from behind)."}),
+                "azimuth_left": ("FLOAT", {"default": -90.0, "min": -180.0, "max": 180.0, "step": 5.0,
+                                           "tooltip": "Left side camera azimuth in degrees (-90 = 90 deg counter-clockwise)."}),
+                "elevation": ("FLOAT", {"default": 0.0, "min": -30.0, "max": 89.0, "step": 5.0,
+                                        "tooltip": "Camera elevation angle (0 = eye level, standard for character sheets)."}),
+                "draw_floor": ("BOOLEAN", {"default": True, "tooltip": "Draw reference grid floor."}),
+                "draw_labels": ("BOOLEAN", {"default": False, "tooltip": "Overlay FRONT, RIGHT, BACK, LEFT badges."}),
+                "view_reference": (["auto", "person front", "source camera"],
+                                   {"default": "auto", "tooltip": "What azimuth 0 looks from. person front: initial facing direction. "
+                                                                  "source camera: input video camera (needs FlowHMR Align Camera). "
+                                                                  "auto: source camera if aligned, else person front."}),
+                "zoom": ("FLOAT", {"default": 1.0, "min": 0.2, "max": 5.0, "step": 0.05,
+                                   "tooltip": "Camera zoom factor (1.0 = fit full body)."}),
+            },
+            "optional": {
+                "pan_x": ("FLOAT", {"default": 0.0, "min": -5.0, "max": 5.0, "step": 0.01,
+                                    "tooltip": "Horizontal pan offset across all 4 cameras (0 = center, or inherits from Interactive Camera)."}),
+                "pan_y": ("FLOAT", {"default": 0.0, "min": -5.0, "max": 5.0, "step": 0.01,
+                                    "tooltip": "Vertical pan offset across all 4 cameras (0 = center, +0.38 = upper body, +0.65 = portrait, or inherits from Interactive Camera)."}),
+            },
+        }
+
+    RETURN_TYPES = ("IMAGE", "IMAGE", "IMAGE", "IMAGE", "IMAGE", "FLOAT")
+    RETURN_NAMES = ("sheet", "front", "right", "back", "left", "fps")
+    FUNCTION = "render"
+    CATEGORY = "FlowHMR"
+    DESCRIPTION = ("Renders four camera angles (Front, Right, Back, Left) simultaneously with matched framing "
+                   "and scale for character turnaround sheets. Outputs the assembled composite sheet as well as "
+                   "each individual camera view.")
+
+    def render(self, motion, width, height, frame_index, layout, azimuth_front, azimuth_right,
+               azimuth_back, azimuth_left, elevation, draw_floor, draw_labels, view_reference="auto",
+               zoom=1.0, pan_x=0.0, pan_y=0.0):
+        from .render import render_character_sheet
+
+        framing = motion.get("framing") or {}
+        used_pan_x = pan_x if pan_x is not None and pan_x != 0.0 else float(framing.get("pan_x", 0.0))
+        used_pan_y = pan_y if pan_y is not None and pan_y != 0.0 else float(framing.get("pan_y", 0.0))
+        used_zoom = zoom if zoom != 1.0 else float(framing.get("zoom", 1.0))
+        used_elevation = elevation if elevation != 0.0 else float(framing.get("elevation", 0.0))
+
+        device = mm.get_torch_device()
+        verts, faces = motion_vertices(motion, device)
+        T = verts.shape[0]
+
+        cam = motion.get("camera")
+        if view_reference == "source camera" and cam is None:
+            raise ValueError("view_reference 'source camera' needs a motion from FlowHMR Align Camera.")
+
+        if motion.get("num_frames") == 1:
+            sel_verts = verts
+            root_rot = motion["poses"][0, 0]
+            ref_idx = 0
+        elif frame_index >= 0:
+            idx = min(max(0, int(frame_index)), T - 1)
+            sel_verts = verts[idx:idx + 1]
+            root_rot = motion["poses"][idx, 0]
+            ref_idx = idx
+        else:
+            sel_verts = verts
+            root_rot = motion["poses"][0, 0]
+            ref_idx = 0
+
+        front_dir = None
+        if cam is not None and view_reference != "person front":
+            cam_idx = min(ref_idx, len(cam["R"]) - 1)
+            centre = -cam["R"][cam_idx].T @ cam["t"][cam_idx]
+            front_dir = centre - verts[ref_idx].mean(0)
+            front_dir[1] = 0.0
+            if np.linalg.norm(front_dir) < 1e-6:
+                front_dir = None
+
+        total_steps = 4 * sel_verts.shape[0]
+        pbar = comfy.utils.ProgressBar(total_steps)
+
+        sheet, views = render_character_sheet(
+            sel_verts, faces, root_rot, width=width, height=height,
+            azimuths=(azimuth_front, azimuth_right, azimuth_back, azimuth_left),
+            elevation=used_elevation, follow=True, floor=draw_floor, front_dir=front_dir,
+            zoom=used_zoom, pan_x=used_pan_x, pan_y=used_pan_y,
+            draw_labels=draw_labels, layout=layout,
+            progress=lambda i, n: (mm.throw_exception_if_processing_interrupted(), pbar.update_absolute(i, n)),
+        )
+
+        sheet_t = torch.from_numpy(sheet).float() / 255.0
+        v1_t = torch.from_numpy(views[0]).float() / 255.0
+        v2_t = torch.from_numpy(views[1]).float() / 255.0
+        v3_t = torch.from_numpy(views[2]).float() / 255.0
+        v4_t = torch.from_numpy(views[3]).float() / 255.0
+        fps = float(motion.get("fps", 30.0))
+
+        return (sheet_t, v1_t, v2_t, v3_t, v4_t, fps)
 
 
 # --------------------------------------------------------------------------- 3D export
@@ -826,6 +977,7 @@ NODE_CLASS_MAPPINGS = {
     "FlowHMRReconstruct": FlowHMRReconstruct,
     "FlowHMRLoadMotion": FlowHMRLoadMotion,
     "FlowHMRRenderMotion": FlowHMRRenderMotion,
+    "FlowHMRRenderCharacterSheet": FlowHMRRenderCharacterSheet,
     "FlowHMRMotionTo3D": FlowHMRMotionTo3D,
     "FlowHMRMotionToMesh": FlowHMRMotionToMesh,
     "FlowHMRAlignCamera": FlowHMRAlignCamera,
@@ -836,6 +988,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "FlowHMRReconstruct": "FlowHMR Reconstruct (Image / Video)",
     "FlowHMRLoadMotion": "FlowHMR Load Motion (.npz)",
     "FlowHMRRenderMotion": "FlowHMR Render Motion",
+    "FlowHMRRenderCharacterSheet": "FlowHMR Render Character Sheet (4 Cameras)",
     "FlowHMRMotionTo3D": "FlowHMR Motion to 3D (animated GLB)",
     "FlowHMRMotionToMesh": "FlowHMR Motion to Mesh (frames)",
     "FlowHMRAlignCamera": "FlowHMR Align Camera (match input)",

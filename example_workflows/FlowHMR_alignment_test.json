@@ -1,8 +1,8 @@
 {
   "id": "091a095c-e6b5-4f9c-bba8-ab05f069d70f",
   "revision": 0,
-  "last_node_id": 21,
-  "last_link_id": 22,
+  "last_node_id": 24,
+  "last_link_id": 25,
   "nodes": [
     {
       "id": 1,
@@ -23,7 +23,7 @@
       "title": "Read me",
       "properties": {},
       "widgets_values": [
-        "## FlowHMR: alignment test bench\nChecks every alignment output side by side. **Image** by default (Load Image). To test a **video**, select Load Video and press **Ctrl+B** to un-bypass it (video takes precedence over the image), and set `camera` to *moving* for handheld shots.\n1. **Align report**: mean keypoint error in pixels. Under ~1 % of the image diagonal is a tight fit; 2-3 % is usable.\n2. **Overlay frame 15** / overlay video: body drawn through the solved camera over the input. It should sit on the person.\n3. **Render (source camera, az 0)** should show the body from the same side as the input; **az 90** is a side view relative to the input (check depth/lean).\n4. **Preview 3D**: animated GLB, opened through the solved camera with the input image as background. Do not orbit before checking: the first view is the source camera. (For a video, plug a frame into `bg_image`.)\nOverlay uses the 30 fps copy of the input made by Reconstruct; after a ComfyUI restart, re-run Reconstruct or connect `images`."
+        "## FlowHMR: alignment test bench\nChecks every alignment output side by side. **Image** by default (Load Image). To test a **video**, select Load Video and press **Ctrl+B** to un-bypass it (video takes precedence over the image), and set camera to *moving* for handheld shots.\n1. **Align report**: mean keypoint error in pixels. Under ~1 % of the image diagonal is a tight fit; 2-3 % is usable.\n2. **Overlay frame 15** / overlay video: body drawn through the solved camera over the input. It should sit on the person.\n3. **Render (source camera, az 0)** should show the body from the same side as the input; **az 90** is a side view relative to the input (check depth/lean).\n4. **Character sheet (4 cameras)**: renders 4 angles (Front, Right, Back, Left) simultaneously with matched framing into a turnaround sheet.\n5. **Preview 3D**: animated GLB, opened through the solved camera with the input image as background. Do not orbit before checking: the first view is the source camera. (For a video, plug a frame into \bg_image.)\n6. **Trim Video**: use Trim Video (start_time / duration) between Load Video and Reconstruct; Reconstruct now only processes the trimmed clip.\nOverlay uses the 30 fps copy of the input made by Reconstruct; after a ComfyUI restart, re-run Reconstruct or connect images."
       ],
       "color": "#432",
       "bgcolor": "#653"
@@ -108,7 +108,7 @@
       "type": "FlowHMRLoadModel",
       "pos": [
         20,
-        780
+        950
       ],
       "size": [
         300,
@@ -168,7 +168,7 @@
           "name": "video",
           "type": "VIDEO",
           "shape": 7,
-          "link": 2
+          "link": 23
         }
       ],
       "outputs": [
@@ -241,7 +241,8 @@
             6,
             12,
             15,
-            18
+            18,
+            24
           ]
         },
         {
@@ -890,6 +891,155 @@
         ""
       ],
       "title": "Save GLB (with source camera)"
+    },
+    {
+      "id": 22,
+      "type": "Video Slice",
+      "pos": [
+        20,
+        750
+      ],
+      "size": [
+        300,
+        160
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            23
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Video Slice",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.0"
+      },
+      "widgets_values": [
+        0.0,
+        0.0,
+        false
+      ],
+      "title": "Trim Video (start_time / duration)"
+    },
+    {
+      "id": 23,
+      "type": "FlowHMRRenderCharacterSheet",
+      "pos": [
+        1080,
+        1820
+      ],
+      "size": [
+        320,
+        440
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "motion",
+          "type": "FLOWHMR_MOTION",
+          "link": 24
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sheet",
+          "type": "IMAGE",
+          "links": [
+            25
+          ]
+        },
+        {
+          "name": "front",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "right",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "back",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "left",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FlowHMRRenderCharacterSheet"
+      },
+      "widgets_values": [
+        512,
+        512,
+        15,
+        "1x4 horizontal",
+        0.0,
+        90.0,
+        180.0,
+        -90.0,
+        0.0,
+        true,
+        false,
+        "source camera",
+        1.0
+      ],
+      "title": "Character Sheet (4 Cameras)",
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 24,
+      "type": "PreviewImage",
+      "pos": [
+        1440,
+        1820
+      ],
+      "size": [
+        1120,
+        440
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 25
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.0"
+      },
+      "widgets_values": [],
+      "title": "Character Sheet Preview"
     }
   ],
   "links": [
@@ -905,8 +1055,8 @@
       2,
       3,
       0,
-      5,
-      2,
+      22,
+      0,
       "VIDEO"
     ],
     [
@@ -1068,6 +1218,30 @@
       21,
       0,
       "FILE_3D_GLB"
+    ],
+    [
+      23,
+      22,
+      0,
+      5,
+      2,
+      "VIDEO"
+    ],
+    [
+      24,
+      6,
+      0,
+      23,
+      0,
+      "FLOWHMR_MOTION"
+    ],
+    [
+      25,
+      23,
+      0,
+      24,
+      0,
+      "IMAGE"
     ]
   ],
   "groups": [],
