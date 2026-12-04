@@ -39,6 +39,14 @@ Drag to orbit, Shift/right-drag to pan, scroll to zoom anchored to cursor, and d
 
 **FlowHMR Interactive Pose & Camera** outputs the posed `FLOWHMR_MOTION` (single frame or full motion) carrying the interactive framing metadata (`zoom`, `pan_x`, `pan_y`, `elevation`), designed specifically to plug directly into **FlowHMR Render Character Sheet (4 Cameras)** for custom poses, bust shots, headshots, or full-body turnarounds.
 
+### Ollama prompt for MiniMax H3
+
+**FlowHMR → MiniMax H3 Ollama Prompt** uses a locally running Ollama vision model to turn a character reference image, a FlowHMR motion object, the rendered motion-frame batch, and an optional scene/style request into a MiniMax H3 prompt. It does not generate video: connect its `prompt`, `reference_image`, and `motion_reference_frames` outputs to the matching inputs on ComfyUI's **MiniMax H3 Reference to Video** node.
+
+The node uses the **model selector + Refresh models** pattern: choose from installed Ollama models, set the server URL, GPU/CPU mode, context length, and unload-after-run behavior. It also has an **Unload selected now** button. Ollama must be running (default `http://127.0.0.1:11434`) with an installed vision model; the node does not download models. The request disables separate thinking output so the model returns the plain text prompt in its final answer field. The node samples up to eight frames from the motion batch for Ollama while passing the full image and frame batches through unchanged to H3. Its fixed instructions make the motion video authoritative for pose, path, screen position, orientation, timing, and framing; the still image supplies identity and appearance. Style requests are constrained to compatible scene and visual treatment.
+
+Open `example_workflows/FlowHMR_to_MiniMax_H3_Ollama.json` for a ready-wired FlowHMR → Ollama prompt → MiniMax H3 graph. The prompt follows MiniMax's `<Picture 1>` / `<Video 1>` reference notation and its reference-to-video guidance. See [MiniMax H3 reference-to-video](https://github.com/Comfy-Org/docs/blob/main/built-in-nodes/MiniMaxH3ReferenceToVideo.mdx), [H3 prompt writing guide](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md), and Ollama's [vision](https://docs.ollama.com/capabilities/vision) and [structured outputs](https://docs.ollama.com/capabilities/structured-outputs) docs.
+
 | Node | Inputs → Outputs |
 |---|---|
 | **FlowHMR Load Model** | checkpoint, device → `FLOWHMR_MODEL` |
@@ -51,6 +59,7 @@ Drag to orbit, Shift/right-drag to pan, scroll to zoom anchored to cursor, and d
 | **FlowHMR Motion to 3D (animated GLB)** | motion → `FILE_3D_GLB`: rigged, animated body for the core **Save GLB / Preview 3D / Save 3D** nodes |
 | **FlowHMR Motion to Mesh (frames)** | motion + frame range → core `MESH` batch (posed body, static) |
 | **FlowHMR Align Camera (match input)** | motion → motion + the source camera that makes the body line up with the person, `report` |
+| **FlowHMR → MiniMax H3 Ollama Prompt** | character image + FlowHMR motion + rendered motion frames + optional style prompt → pass-through references, H3 prompt, report |
 | **FlowHMR Render Overlay (on input)** | aligned motion (+ optional background `images`) → `IMAGE` batch of the body over the input, `fps` |
 
 ### Matching the input (Align Camera)
