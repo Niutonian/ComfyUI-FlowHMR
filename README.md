@@ -1,10 +1,8 @@
 # ComfyUI-FlowHMR
 
-<video src="assets/flowhmr.mp4" autoplay loop muted playsinline controls>
-  <a href="assets/flowhmr.mp4">Watch the FlowHMR demo</a>
-</video>
+[![Animated FlowHMR demo](assets/flowhmr.gif)](assets/flowhmr.mp4)
 
-[Watch or download the demo](assets/flowhmr.mp4). GitHub may show a link instead of the looping player.
+[Watch or download the full-resolution demo](assets/flowhmr.mp4).
 
 ComfyUI nodes for [FlowHMR](https://github.com/flowhmr/flowhmr): reconstruct a person's 3D SMPL-H motion from an
 **image or a video**, save it as `.npz` (+ `.fbx` when the FBX SDK is installed), and preview

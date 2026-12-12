@@ -4,6 +4,7 @@ Pipeline (same as run_v2m_demo_generation.py): 30 fps transcode -> YOLOX person 
 tracking -> VGGT-Omega camera (or a static camera) -> SAM-3D-Body tokens -> FlowHMR generation.
 """
 import contextlib
+import gc
 import hashlib
 import os
 import shutil
@@ -327,7 +328,8 @@ class FlowHMRLoadModel:
                     engine = _build_engine(ckpt, model_cfg, device, paths)
             _ENGINES.clear()  # keep a single engine resident
             _ENGINES[key] = {"engine": engine, "device": device, "ckpt": ckpt, "postprocess": None,
-                             "paths": paths, "default_steps": engine.pipeline.validation_steps}
+                             "paths": paths, "default_steps": engine.pipeline.validation_steps,
+                             "checkpoint": checkpoint}
         entry = _ENGINES[key]
         entry["auto_download"] = auto_download
         return (entry,)
@@ -440,6 +442,8 @@ class FlowHMRReconstruct:
             "optional": {
                 "image": ("IMAGE", {"tooltip": "One image, or a batch of frames treated as a video."}),
                 "video": ("VIDEO", {"tooltip": "Video input (takes precedence over image)."}),
+                "release_flowhmr_after_run": ("BOOLEAN", {"default": True, "tooltip":
+                    "Release FlowHMR's reconstruction engine after the run. The next reconstruction reloads it."}),
             },
         }
 
@@ -452,7 +456,7 @@ class FlowHMRReconstruct:
 
     def run(self, flowhmr_model, seed, steps, cfg_scale, static_camera, vggt_interval, max_frames,
             person_index, sam_chunk_size, postprocess, single_image_frames, frame_rate, unload_comfy_models,
-            filename_prefix, image=None, video=None):
+            filename_prefix, image=None, video=None, release_flowhmr_after_run=True):
         if video is not None:
             video_path, key = _video_from_comfy_video(video)
             source = "video"
@@ -473,7 +477,6 @@ class FlowHMRReconstruct:
             mm.unload_all_models()
             mm.soft_empty_cache()
 
-        engine = flowhmr_model["engine"]
         device = flowhmr_model["device"]
         auto_download = flowhmr_model.get("auto_download", True)
         with private_supervision():
@@ -509,24 +512,40 @@ class FlowHMRReconstruct:
         if os.path.isfile(feat_pt) and not os.path.isfile(kp_npz):
             os.remove(feat_pt)
 
-        with in_repo(), on_device(device), private_supervision(), capture_sam_keypoints(engine) as sam_records:
-            if postprocess and flowhmr_model["postprocess"] is None:
-                from flowhmr.utils.runtime_v2m_postprocess_simple import PostprocessPipeline
-                flowhmr_model["postprocess"] = PostprocessPipeline.default(
-                    body_model=engine.body_model, smpl_mesh=engine.smpl_mesh)
-            engine.postprocess = flowhmr_model["postprocess"] if postprocess else None
-            engine.pipeline.validation_steps = int(steps)
-            try:
-                sub_dir = engine.process_video(
-                    video_path, run_dir, seed=int(seed), cfg_scale=float(cfg_scale),
-                    max_frames=int(max_frames) or None, vggt_frame_interval=int(vggt_interval),
-                    static_camera=bool(static_camera), sam_chunk_size=int(sam_chunk_size),
-                    person_selector=select_person,
-                    progress_callback=on_progress,
-                    cancel_check=mm.throw_exception_if_processing_interrupted,
-                )
-            finally:
-                engine.pipeline.validation_steps = flowhmr_model["default_steps"]
+        model_key = (flowhmr_model["checkpoint"], device)
+        if flowhmr_model["engine"] is None:
+            flowhmr_model.update(FlowHMRLoadModel().load(
+                flowhmr_model["checkpoint"], device, auto_download)[0])
+            _ENGINES[model_key] = flowhmr_model
+        engine = flowhmr_model["engine"]
+        try:
+            with in_repo(), on_device(device), private_supervision(), capture_sam_keypoints(engine) as sam_records:
+                if postprocess and flowhmr_model["postprocess"] is None:
+                    from flowhmr.utils.runtime_v2m_postprocess_simple import PostprocessPipeline
+                    flowhmr_model["postprocess"] = PostprocessPipeline.default(
+                        body_model=engine.body_model, smpl_mesh=engine.smpl_mesh)
+                engine.postprocess = flowhmr_model["postprocess"] if postprocess else None
+                engine.pipeline.validation_steps = int(steps)
+                try:
+                    sub_dir = engine.process_video(
+                        video_path, run_dir, seed=int(seed), cfg_scale=float(cfg_scale),
+                        max_frames=int(max_frames) or None, vggt_frame_interval=int(vggt_interval),
+                        static_camera=bool(static_camera), sam_chunk_size=int(sam_chunk_size),
+                        person_selector=select_person,
+                        progress_callback=on_progress,
+                        cancel_check=mm.throw_exception_if_processing_interrupted,
+                    )
+                finally:
+                    engine.pipeline.validation_steps = flowhmr_model["default_steps"]
+                    mm.soft_empty_cache()
+        finally:
+            if release_flowhmr_after_run:
+                flowhmr_model["engine"] = None
+                flowhmr_model["postprocess"] = None
+                if _ENGINES.get(model_key) is flowhmr_model:
+                    del _ENGINES[model_key]
+                del engine
+                gc.collect()
                 mm.soft_empty_cache()
 
         result = os.path.join(sub_dir, f"{stem}_seed{seed}" + ("" if postprocess else "_origin"))
